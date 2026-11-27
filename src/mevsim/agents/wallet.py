@@ -14,6 +14,7 @@ from typing import Any
 
 from mevsim.chain.actions import Action
 from mevsim.chain.chain import Block
+from mevsim.chain.execution import Receipt
 from mevsim.chain.gas import GasSchedule
 from mevsim.chain.messages import NewBlock, SubmitTx, SubscribeBlocks
 from mevsim.chain.state import WorldState
@@ -66,6 +67,9 @@ class WalletAgent(Agent):
         for nonce in [n for n in self.pending if n < on_chain]:
             del self.pending[nonce]
         self._next_nonce = max(self._next_nonce, on_chain)
+        for receipt in msg.block.receipts:
+            if receipt.sender == self.address:
+                self.on_receipt(receipt, msg)
         if self.resubmit_after_blocks is not None:
             self._resubmit_stuck(msg.block.number)
 
@@ -113,6 +117,9 @@ class WalletAgent(Agent):
         self.send(self.rpc_name, SubmitTx(tx))
         self.log("tx_sent", tx=tx.hash, nonce=tx.nonce, kind=action.kind, tip=priority_fee)
         return tx
+
+    def on_receipt(self, receipt: Receipt, msg: NewBlock) -> None:
+        """Hook for subclasses: called for each of this agent's txs included in a new block."""
 
     def on_new_block(self, now: int, msg: NewBlock) -> None:
         """Hook for subclasses."""

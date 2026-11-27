@@ -4,8 +4,9 @@ An [ABIDES](https://github.com/abides-sim/abides)-style agent-based, discrete-ev
 for **DeFi market microstructure**: AMM DEXs (Uniswap), a mempool, searchers, block builders,
 relays and validators, with bundles and proposer-builder separation.
 
-> Status: early. Milestones **M0–M1** are done: the kernel, chain, gas and EIP-1559, Uniswap V2,
-> the mempool, a block producer, noise traders and metrics. See [PLAN.md](PLAN.md) for the roadmap
+> Status: early. Milestones **M0–M2** are done: the kernel, chain, gas and EIP-1559, Uniswap V2,
+> the mempool, a block producer, a CEX price oracle, CEX-DEX arbitrageurs, informed and noise
+> traders, and LVR metrics. See [PLAN.md](PLAN.md) for the roadmap
 > (CEX-DEX arbitrage, sandwiches, PBS, Uniswap V3, Gym environments).
 
 ## Quick start
@@ -13,6 +14,7 @@ relays and validators, with bundles and proposer-builder separation.
 ```bash
 uv sync
 uv run mevsim run basic_v2 --seed 1 --duration 3600 --out results/
+uv run mevsim run cex_arb_v2 --seed 1 -p sigma=1.0 -p n_arbs=2 --out results/
 uv run pytest
 ```
 
@@ -35,8 +37,8 @@ receipts = receipts_frame(sim.chain)  # one row per tx: status, revert reason, s
 | Kernel, messages with latency | `core.Kernel`, `core.Agent`, `core.latency` (same idea, integer ms clock) |
 | Exchange agent + order book | `chain.Chain` + `WorldState` + `dex.UniswapV2Pool`, reached through transactions |
 | Orders | `chain.Transaction` carrying an `Action` (`SwapExactIn`, `AddLiquidityV2`, …) |
-| Fundamental-value oracle | CEX price process (M2) |
-| Trading agents | `agents.NoiseTrader`; searchers, LPs and builders on the roadmap |
+| Fundamental-value oracle | `oracle.GBM`, `JumpDiffusion`, `HistoricalReplay`: the CEX price |
+| Trading agents | `NoiseTrader`, `InformedTrader`, `CexDexArbitrageur`; sandwichers, LPs and builders on the roadmap |
 
 Key design points:
 
@@ -47,6 +49,18 @@ Key design points:
   PBS builders plug into the same place.
 * **Cheap state forks**, so builders and searchers can simulate candidate blocks and bundles.
 * **Deterministic**: per-agent RNG streams keyed by seed and agent name.
+
+## LVR and price tracking
+
+With an oracle in the scenario, `sim.summary()` also reports:
+
+* **tracking**: the pool price vs. the CEX price after each block (mean, median and p95 absolute deviation in bps),
+* **lvr**: fees, realised LVR and LP P&L vs. rebalancing, broken down by agent type, plus the
+  theoretical `σ²/8 · V · T` benchmark,
+* **arbitrageurs**: fills, reverts, P&L, gas and tips for each arbitrageur.
+
+`sim.markouts()` gives a per-swap table (value in and out at the CEX price, fee, LP markout, LVR), and
+`sim.tracking()` gives a per-block table of the deviation.
 
 ## Writing an agent
 

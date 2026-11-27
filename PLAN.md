@@ -36,11 +36,13 @@ dex/         Uniswap V2 (exact math) [M1 ✅]; V3 (ticks, Q64.96) [M5];
 mempool/     Mempool (geth-like replacement/pruning), ordering policies        [M1 ✅]
 network/     P2P gossip graph, per-node mempool views                          [M3]
 pbs/         Bundles, builders, relay, MEV-Boost auction, proposer set         [M4]
-oracle/      CEX price processes: GBM, jump-diffusion, historical replay       [M2]
-agents/      Wallet base, noise trader, simple proposer [M1 ✅]; arbitrageur [M2];
+oracle/      CEX price processes: GBM, jump-diffusion, historical replay       [M2 ✅]
+agents/      Wallet base, noise trader, simple proposer [M1 ✅]; CEX-DEX arbitrageur,
+             informed trader [M2 ✅];
              sandwicher, backrunner [M3]; LPs, JIT [M5]; builders, relay [M4]
-metrics/     blocks / receipts tables, summaries [M1 ✅]; LVR, MEV attribution [M2+]
-scenarios/   basic_v2 [M1 ✅]
+metrics/     blocks / receipts tables, summaries [M1 ✅]; LVR, markouts, tracking [M2 ✅];
+             MEV attribution [M3+]
+scenarios/   basic_v2 [M1 ✅], cex_arb_v2 [M2 ✅]
 gym/         Gymnasium environments                                            [M3]
 ```
 
@@ -90,7 +92,7 @@ impermanent loss; DEX-vs-CEX tracking error; base-fee and tip dynamics.
 |---|---|---|
 | **M0** ✅ | Kernel, agents, messages, latency, seeded RNG, logging, CI | Deterministic toy simulation |
 | **M1** ✅ | Chain state, transactions, gas, EIP-1559, V2 pools, mempool, priority/FIFO block producer, noise traders, metrics, CLI | Noise traders swap on a V2 pool across blocks; tokens are conserved |
-| **M2** | CEX oracle (GBM, jumps, replay), CEX-DEX arbitrageur, informed traders, LVR metric | Pool tracks the CEX, and LVR is measurable |
+| **M2** ✅ | CEX oracle (GBM, jumps, replay), CEX-DEX arbitrageur, informed traders, LVR metric | Pool tracks the CEX, and LVR is measurable |
 | **M3** | Gossip network + per-node mempools, sandwich and backrun searchers, priority gas auctions, **Gymnasium env** (RL arbitrageur / searcher) | Measurable sandwich losses; an RL agent trains against the simulator |
 | **M4** | PBS: bundles, builders, relay, MEV-Boost auction, proposer set, private orderflow | Value split emerges from the auction |
 | **M5** | Uniswap V3 exact math (test vectors from mainnet), range LPs, JIT | V3 quotes match on-chain |
@@ -104,3 +106,18 @@ impermanent loss; DEX-vs-CEX tracking error; base-fee and tip dynamics.
 * Gas costs are a static table per action type.
 * Pools hold native ETH directly (Uniswap-V4 style) instead of WETH.
 * There is no background "demand" flow, so with only a few traders the base fee decays toward its floor.
+* The arbitrageur sees only the last block's state, not pending mempool transactions
+  (public mempool visibility arrives with gossip in M3).
+* CEX hedges are instant, at the CEX price at block time, with no CEX inventory limits.
+* Competing arbitrageurs use the same bidding rule, so a PGA is a tie broken by arrival order.
+  Strategic bidding comes in M3.
+* An arbitrageur skips a slot while it still has a transaction pending.
+
+## M2 validation
+
+* Realised LVR from arbitrage flow converges to the theoretical `σ²/8 · V · T` with low fees and fast
+  blocks (ratio 0.93–1.08 at 1–5 bps fees and 1–2 s blocks; this is a regression test).
+* With 30 bps fees and 12 s blocks, realised LVR falls below theory on average, as the
+  fee-aware LVR literature predicts.
+* One arbitrageur roughly halves the mean pool-vs-CEX deviation (74 → 42 bps in the default scenario).
+  Three identical arbitrageurs produce a PGA where the losers revert and every arbitrageur loses money.

@@ -4,7 +4,7 @@ from mevsim.scenarios import basic_v2
 
 
 def test_runs_and_produces_blocks():
-    sim = basic_v2.build(seed=1, duration_s=600, n_traders=10).run()
+    sim = basic_v2.build(seed=1, duration_s=600, n_noise=10).run()
     blocks = blocks_frame(sim.chain)
     receipts = receipts_frame(sim.chain)
     assert len(blocks) == 50  # 600 s / 12 s
